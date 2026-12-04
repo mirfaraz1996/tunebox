@@ -117,7 +117,9 @@ struct HomeView: View {
                 ZStack {
                     themes.theme.accent.opacity(0.35)
                     if let img = Artwork.image(t.id) {
-                        Image(uiImage: img).resizable().scaledToFill().blur(radius: 30).opacity(0.85)
+                        Color.clear
+                            .overlay(Image(uiImage: img).resizable().scaledToFill().blur(radius: 30).opacity(0.85))
+                            .clipped()
                     }
                     LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
                 }
@@ -139,6 +141,7 @@ struct HomeView: View {
                 .foregroundColor(.white)
                 .padding(16)
             }
+            .frame(maxWidth: .infinity)
             .frame(height: 150)
             .clipShape(RoundedRectangle(cornerRadius: 22))
             .shadow(color: .black.opacity(0.2), radius: 12, y: 6)

@@ -1,19 +1,22 @@
 import AVFoundation
-import AudioToolbox
 import MediaPlayer
 import UIKit
 
-/// Plays downloaded files through an AVAudioEngine chain so the sound can be shaped live:
+/// Plays downloaded songs with two interchangeable backends:
 ///
-///   file ─▶ player ─▶ time/pitch (vibes) ─▶ 10-band EQ ─▶ peak limiter (boost) ─▶ reverb (ambience) ─▶ panner (8D) ─▶ out
+///  • Studio (AVAudioEngine): file ─▶ player ─▶ time/pitch (vibes) ─▶ 10-band EQ ─▶ reverb ─▶ panner (8D) ─▶ out
+///    Needed for Sound Studio. If it can't start, or produces no sound within a second, Tunebox
+///    switches to the simple backend automatically and says why in Sound Studio.
+///  • Simple (AVPlayer): Apple's standard player. Always works; no effects.
 ///
-/// Also handles background audio, lock-screen / Control Center controls, AirPods buttons,
-/// interruptions (calls), headphone unplugging, shuffle, repeat, 8D panning and the sleep timer.
+/// Also handles background audio, lock-screen / Control Center / car controls, interruptions,
+/// headphone unplugging, shuffle, repeat, 8D panning and the sleep timer.
 @MainActor
 final class PlayerController: ObservableObject {
     static let shared = PlayerController()
 
     enum RepeatMode { case off, all, one }
+    enum Backend { case studio, simple }
 
     @Published private(set) var queue: [Track] = []
     @Published private(set) var index: Int = 0
@@ -24,24 +27,26 @@ final class PlayerController: ObservableObject {
     @Published private(set) var repeatMode: RepeatMode = .off
     @Published private(set) var sleepEnd: Date?
     @Published private(set) var sleepAfterSong = false
+    /// Which backend is playing, and why Studio isn't (if it isn't).
+    @Published private(set) var backend: Backend = .studio
+    @Published private(set) var audioIssue: String?
 
-    // Audio graph
+    // Studio backend
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private let timePitch = AVAudioUnitTimePitch()
     private let eq = AVAudioUnitEQ(numberOfBands: 10)
-    private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
-        componentType: kAudioUnitType_Effect,
-        componentSubType: kAudioUnitSubType_PeakLimiter,
-        componentManufacturer: kAudioUnitManufacturer_Apple,
-        componentFlags: 0, componentFlagsMask: 0))
     private let reverb = AVAudioUnitReverb()
     private let panner = AVAudioMixerNode()   // a mixer, because only mixers can pan (for 8D)
-
     private var file: AVAudioFile?
     private var connectedFormat: AVAudioFormat?
     private var startFrame: AVAudioFramePosition = 0
     private var scheduleToken = 0
+
+    // Simple backend
+    private let simple = AVPlayer()
+    private var simpleTimeObserver: Any?
+
     private var ticker: Timer?
     private var spatialPhase: Double = 0
     private var sleepTask: Task<Void, Never>?
@@ -50,12 +55,15 @@ final class PlayerController: ObservableObject {
     var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
 
     private init() {
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        configureSession()
+        if UserDefaults.standard.bool(forKey: "player.forceSimple") {
+            backend = .simple
+            audioIssue = "Simple player chosen in Sound Studio."
+        }
 
         engine.attach(node)
         engine.attach(timePitch)
         engine.attach(eq)
-        engine.attach(limiter)
         engine.attach(reverb)
         engine.attach(panner)
         reverb.loadFactoryPreset(.largeHall)
@@ -65,11 +73,24 @@ final class PlayerController: ObservableObject {
             band.bandwidth = 1.0
             band.bypass = false
         }
-        _ = engine.mainMixerNode  // creates the output connection
         applySound()
         setupRemoteCommands()
 
+        simpleTimeObserver = simple.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main
+        ) { [weak self] time in
+            let seconds = time.seconds
+            Task { @MainActor in self?.simpleTick(seconds) }
+        }
+
         let nc = NotificationCenter.default
+        observers.append(nc.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
+            let item = note.object as AnyObject?
+            Task { @MainActor in
+                guard let self, self.backend == .simple, item === self.simple.currentItem else { return }
+                self.itemFinished()
+            }
+        })
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let typeRaw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             let optionsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt
@@ -78,16 +99,28 @@ final class PlayerController: ObservableObject {
         observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             let reasonRaw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             Task { @MainActor in
-                // Pause when headphones are unplugged / AirPods removed, like every music app.
+                // Pause when headphones are unplugged / Bluetooth disconnects, like every music app.
                 if reasonRaw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
                     self?.pause()
                 }
             }
         })
         observers.append(nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            // Output device changed (Bluetooth, AirPlay…): the engine stops itself; restart where we were.
+            // Output changed (car Bluetooth, AirPlay, AirPods…): the engine stops itself; carry on where we were.
             Task { @MainActor in self?.recoverEngine() }
         })
+        observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.configureSession()
+                self?.recoverEngine()
+            }
+        })
+    }
+
+    private func configureSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setActive(true)
     }
 
     // MARK: Playback control
@@ -114,19 +147,32 @@ final class PlayerController: ObservableObject {
 
     func resume() {
         guard current != nil else { return }
-        if file == nil { loadCurrent(autoplay: true); return }
-        startEngine()
-        guard engine.isRunning else { return }
-        node.play()
-        isPlaying = true
+        configureSession()
+        switch backend {
+        case .simple:
+            if simple.currentItem == nil { loadCurrent(autoplay: true); return }
+            simple.play()
+            isPlaying = true
+        case .studio:
+            if file == nil { loadCurrent(autoplay: true); return }
+            guard startEngine() else { fallBackToSimple(); return }
+            node.play()
+            isPlaying = true
+            verifyStudioSoon()
+        }
         startTicker()
         updateNowPlaying()
     }
 
     func pause() {
-        updateTime()
-        node.pause()
-        engine.pause()
+        switch backend {
+        case .simple:
+            simple.pause()
+        case .studio:
+            updateStudioTime()
+            node.pause()
+            engine.pause()
+        }
         isPlaying = false
         stopTicker()
         updateNowPlaying()
@@ -168,8 +214,14 @@ final class PlayerController: ObservableObject {
     }
 
     func seek(to seconds: Double) {
-        guard file != nil else { return }
-        schedule(from: seconds, play: isPlaying)
+        switch backend {
+        case .simple:
+            simple.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+            currentTime = seconds
+        case .studio:
+            guard file != nil else { return }
+            schedule(from: seconds, play: isPlaying)
+        }
         updateNowPlaying()
     }
 
@@ -226,6 +278,8 @@ final class PlayerController: ObservableObject {
         scheduleToken += 1
         node.stop()
         engine.stop()
+        simple.pause()
+        simple.replaceCurrentItem(with: nil)
         file = nil
         queue = []
         index = 0
@@ -235,6 +289,42 @@ final class PlayerController: ObservableObject {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
+    // MARK: Backend choice
+
+    /// Sound Studio's "Simple player" switch.
+    func setForceSimple(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: "player.forceSimple")
+        let position = currentTime
+        let wasPlaying = isPlaying
+        if on {
+            audioIssue = "Simple player chosen in Sound Studio."
+            switchBackend(to: .simple, at: position, play: wasPlaying)
+        } else {
+            audioIssue = nil
+            switchBackend(to: .studio, at: position, play: wasPlaying)
+        }
+    }
+
+    var forceSimple: Bool { UserDefaults.standard.bool(forKey: "player.forceSimple") }
+
+    private func fallBackToSimple(_ reason: String = "The effects engine couldn't start on this device.") {
+        audioIssue = reason + " Playing with the simple player (no effects) instead."
+        switchBackend(to: .simple, at: currentTime, play: true)
+    }
+
+    private func switchBackend(to newBackend: Backend, at position: Double, play: Bool) {
+        // Stop whatever was playing.
+        scheduleToken += 1
+        node.stop()
+        engine.stop()
+        simple.pause()
+        simple.replaceCurrentItem(with: nil)
+        file = nil
+        backend = newBackend
+        guard current != nil else { return }
+        loadCurrent(autoplay: play, at: position, countPlay: false)
+    }
+
     // MARK: Sleep timer
 
     func setSleepTimer(minutes: Int?) {
@@ -242,8 +332,7 @@ final class PlayerController: ObservableObject {
         sleepTask = nil
         sleepAfterSong = false
         guard let minutes else { sleepEnd = nil; return }
-        let end = Date().addingTimeInterval(Double(minutes) * 60)
-        sleepEnd = end
+        sleepEnd = Date().addingTimeInterval(Double(minutes) * 60)
         sleepTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(minutes) * 60 * 1_000_000_000)
             guard !Task.isCancelled else { return }
@@ -272,75 +361,103 @@ final class PlayerController: ObservableObject {
         for (i, band) in eq.bands.enumerated() where gains.indices.contains(i) {
             band.gain = gains[i]
         }
-        // Leave headroom for boosted bands; the limiter catches anything left over.
-        eq.globalGain = -min(6, max(0, gains.max() ?? 0) * 0.5)
+        // Leave headroom for boosted bands, then add the user's boost on top.
+        let maxBoost: Float = max(0, gains.max() ?? 0)
+        let headroom: Float = min(6, maxBoost * 0.6)
+        let boost: Float = s.enabled ? min(s.boost, 6) : 0
+        eq.globalGain = boost - headroom
 
         let vibe = s.enabled ? s.vibe : .normal
         timePitch.rate = vibe.rate
         timePitch.pitch = vibe.pitch
         timePitch.bypass = vibe == .normal
 
-        let mix = s.enabled ? min(60, s.ambience + vibe.extraReverb) : 0
+        let mix: Float = s.enabled ? min(60, s.ambience + vibe.extraReverb) : 0
         reverb.wetDryMix = mix
         reverb.bypass = mix <= 0
 
-        let boost = s.enabled ? s.boost : 0
-        AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_PreGain),
-                              kAudioUnitScope_Global, 0, AudioUnitParameterValue(boost), 0)
         if !s.spatial8D || !s.enabled { panner.pan = 0 }
         if isPlaying { startTicker() }
         updateNowPlaying()
     }
 
-    // MARK: Engine internals
+    // MARK: Loading
+
+    private func loadCurrent(autoplay: Bool, at position: Double = 0, countPlay: Bool = true) {
+        guard let track = current else { stop(); return }
+        let url = LibraryStore.shared.fileURL(for: track.id)
+        configureSession()
+
+        if backend == .studio {
+            do {
+                let f = try AVAudioFile(forReading: url)
+                scheduleToken += 1
+                node.stop()
+                if connectedFormat == nil || connectedFormat != f.processingFormat {
+                    connectChain(f.processingFormat)
+                }
+                file = f
+                duration = Double(f.length) / f.processingFormat.sampleRate
+                schedule(from: position, play: autoplay)
+            } catch {
+                // This file can't go through the engine: play it with the simple player.
+                fallBackToSimple("This song's file couldn't be opened by the effects engine.")
+                return
+            }
+        } else {
+            let item = AVPlayerItem(url: url)
+            simple.replaceCurrentItem(with: item)
+            duration = track.duration ?? 0
+            currentTime = position
+            let asset = item.asset
+            Task {
+                if let d = try? await asset.load(.duration), d.seconds.isFinite, d.seconds > 0,
+                   self.current?.id == track.id {
+                    self.duration = d.seconds
+                    self.updateNowPlaying()
+                }
+            }
+            if position > 0 { simple.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
+            if autoplay {
+                simple.play()
+                isPlaying = true
+                startTicker()
+            } else {
+                isPlaying = false
+            }
+        }
+        if autoplay && countPlay { LibraryStore.shared.markPlayed(track.id) }
+        updateNowPlaying()
+    }
+
+    // MARK: Studio engine internals
 
     private func connectChain(_ format: AVAudioFormat) {
-        let wasRunning = engine.isRunning
-        if wasRunning { engine.stop() }
-        for n in [node, timePitch, eq, limiter, reverb, panner] as [AVAudioNode] {
+        if engine.isRunning { engine.stop() }
+        for n in [node, timePitch, eq, reverb, panner] as [AVAudioNode] {
             engine.disconnectNodeOutput(n)
         }
         engine.connect(node, to: timePitch, format: format)
         engine.connect(timePitch, to: eq, format: format)
-        engine.connect(eq, to: limiter, format: format)
-        engine.connect(limiter, to: reverb, format: format)
+        engine.connect(eq, to: reverb, format: format)
         engine.connect(reverb, to: panner, format: format)
         engine.connect(panner, to: engine.mainMixerNode, format: format)
+        engine.mainMixerNode.outputVolume = 1
         connectedFormat = format
     }
 
-    private func startEngine() {
-        guard !engine.isRunning else { return }
-        try? AVAudioSession.sharedInstance().setActive(true)
+    /// Starts the engine if needed. Returns false (and records why) if it can't.
+    private func startEngine() -> Bool {
+        if engine.isRunning { return true }
+        configureSession()
         engine.prepare()
         do {
             try engine.start()
+            return true
         } catch {
-            print("Audio engine failed to start: \(error)")
+            audioIssue = "Effects engine error: \(error.localizedDescription)"
+            return false
         }
-    }
-
-    private func loadCurrent(autoplay: Bool) {
-        guard let track = current else { stop(); return }
-        let url = LibraryStore.shared.fileURL(for: track.id)
-        do {
-            let f = try AVAudioFile(forReading: url)
-            scheduleToken += 1
-            node.stop()
-            if connectedFormat == nil || connectedFormat != f.processingFormat {
-                connectChain(f.processingFormat)
-            }
-            file = f
-            duration = Double(f.length) / f.processingFormat.sampleRate
-        } catch {
-            print("Couldn't open \(track.id): \(error)")
-            file = nil
-            isPlaying = false
-            return
-        }
-        schedule(from: 0, play: autoplay)
-        if autoplay { LibraryStore.shared.markPlayed(track.id) }
-        updateNowPlaying()
     }
 
     /// (Re)schedules the current file from `seconds` and optionally starts playing.
@@ -361,22 +478,43 @@ final class PlayerController: ObservableObject {
         }
         currentTime = Double(frame) / rate
         if play {
-            startEngine()
-            guard engine.isRunning else { isPlaying = false; return }
+            guard startEngine() else { fallBackToSimple(); return }
             node.play()
             isPlaying = true
             startTicker()
+            verifyStudioSoon()
         } else {
             isPlaying = false
             stopTicker()
         }
     }
 
+    /// Safety net: if the engine says it's playing but no audio has gone out after a moment,
+    /// switch to the simple player so there's always sound.
+    private func verifyStudioSoon() {
+        let token = scheduleToken
+        let startedAt = currentTime
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let self, self.backend == .studio, self.isPlaying, token == self.scheduleToken else { return }
+            self.updateStudioTime()
+            let rendering = self.engine.isRunning && self.node.isPlaying && self.currentTime > startedAt + 0.2
+            if !rendering {
+                self.fallBackToSimple("The effects engine started but produced no sound.")
+            }
+        }
+    }
+
     private func segmentFinished(_ token: Int) {
         // Ignore callbacks from segments we replaced (seeking, skipping).
-        guard token == scheduleToken, isPlaying else { return }
+        guard backend == .studio, token == scheduleToken, isPlaying else { return }
+        itemFinished()
+    }
+
+    private func itemFinished() {
         if repeatMode == .one {
-            schedule(from: 0, play: true)
+            seek(to: 0)
+            if backend == .simple { simple.play() }
             updateNowPlaying()
         } else {
             next()
@@ -384,7 +522,7 @@ final class PlayerController: ObservableObject {
     }
 
     private func recoverEngine() {
-        guard file != nil else { return }
+        guard backend == .studio, file != nil else { return }
         let wasPlaying = isPlaying
         let position = currentTime
         if let format = connectedFormat { connectChain(format) }
@@ -392,17 +530,23 @@ final class PlayerController: ObservableObject {
         updateNowPlaying()
     }
 
-    private func updateTime() {
+    private func updateStudioTime() {
         guard let nodeTime = node.lastRenderTime, nodeTime.isSampleTimeValid,
               let playerTime = node.playerTime(forNodeTime: nodeTime) else { return }
         let t = Double(startFrame + playerTime.sampleTime) / playerTime.sampleRate
         if t.isFinite { currentTime = min(max(t, 0), duration) }
     }
 
+    private func simpleTick(_ seconds: Double) {
+        guard backend == .simple, seconds.isFinite else { return }
+        currentTime = seconds
+    }
+
     private func startTicker() {
         stopTicker()
-        let fast = SoundSettings.shared.spatial8D && SoundSettings.shared.enabled
-        ticker = Timer.scheduledTimer(withTimeInterval: fast ? 1.0 / 30 : 0.25, repeats: true) { [weak self] _ in
+        let fast = backend == .studio && SoundSettings.shared.spatial8D && SoundSettings.shared.enabled
+        let interval: Double = fast ? 1.0 / 30 : 0.25
+        ticker = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick(fast: fast) }
         }
     }
@@ -413,8 +557,8 @@ final class PlayerController: ObservableObject {
     }
 
     private func tick(fast: Bool) {
-        guard isPlaying else { return }
-        updateTime()
+        guard isPlaying, backend == .studio else { return }
+        updateStudioTime()
         if fast {
             // 8D: the sound slowly circles around your head (best with headphones).
             spatialPhase += (1.0 / 30) * 0.45
@@ -426,20 +570,22 @@ final class PlayerController: ObservableObject {
         guard let typeRaw, let type = AVAudioSession.InterruptionType(rawValue: typeRaw) else { return }
         switch type {
         case .began:
-            updateTime()
+            if backend == .studio { updateStudioTime() }
             isPlaying = false
             stopTicker()
             updateNowPlaying()
         case .ended:
             let options = AVAudioSession.InterruptionOptions(rawValue: optionsRaw ?? 0)
             if options.contains(.shouldResume) {
-                schedule(from: currentTime, play: true)
+                if backend == .studio { schedule(from: currentTime, play: true) } else { resume() }
                 updateNowPlaying()
             }
         @unknown default:
             break
         }
     }
+
+    // MARK: Lock screen / car controls
 
     private func setupRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
@@ -476,7 +622,7 @@ final class PlayerController: ObservableObject {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return
         }
-        let rate = Double(timePitch.bypass ? 1 : timePitch.rate)
+        let rate: Double = backend == .studio && !timePitch.bypass ? Double(timePitch.rate) : 1
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: t.title,
             MPMediaItemPropertyArtist: t.artist,

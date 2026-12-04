@@ -19,11 +19,13 @@ struct NowPlayingView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let artSize = min(geo.size.width - 64, 360)
-            ZStack {
-                background
-                VStack(spacing: 22) {
-                    Spacer(minLength: 16)
+            // Size the artwork from BOTH width and height, so everything fits on small phones (iPhone 8/SE).
+            let compact: Bool = geo.size.height < 700
+            let byWidth: CGFloat = geo.size.width - 64
+            let byHeight: CGFloat = geo.size.height - (compact ? 370 : 420)
+            let artSize: CGFloat = max(140, min(byWidth, byHeight, 360))
+            VStack(spacing: compact ? 14 : 22) {
+                    Spacer(minLength: 8)
                     if let t = player.current {
                         ArtworkView(id: t.id, size: artSize, corner: 16)
                             .id(t.id)
@@ -115,12 +117,12 @@ struct NowPlayingView: View {
                     } else {
                         Text("Nothing playing").foregroundStyle(.secondary)
                     }
-                    Spacer(minLength: 16)
+                    Spacer(minLength: 8)
                 }
-                .padding(.horizontal, 32)
+                .padding(.horizontal, 28)
                 .frame(width: geo.size.width, height: geo.size.height)
-            }
         }
+        .background(background)
         .environment(\.colorScheme, .dark)
         .animation(.spring(response: 0.45, dampingFraction: 0.75), value: player.current?.id)
         .animation(.spring(response: 0.45, dampingFraction: 0.65), value: player.isPlaying)
@@ -131,6 +133,7 @@ struct NowPlayingView: View {
             .environmentObject(sound)
             .environmentObject(themes)
             .environmentObject(settings)
+            .environmentObject(player)
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showQueue) {
@@ -172,16 +175,22 @@ struct NowPlayingView: View {
     }
 
     /// Blurred album art behind everything, so each song gets its own colours.
+    /// Blurred artwork that FILLS the screen without changing the layout's size
+    /// (a bare scaledToFill image would stretch the whole screen wider than the phone).
     private var background: some View {
         ZStack {
             Color.black
             if let t = player.current, let img = Artwork.image(t.id) {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
-                    .blur(radius: 70)
-                    .scaleEffect(1.4)
-                    .opacity(0.75)
+                Color.clear
+                    .overlay(
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .blur(radius: 70)
+                            .scaleEffect(1.4)
+                            .opacity(0.75)
+                    )
+                    .clipped()
                     .id(t.id)
                     .transition(.opacity)
             } else {

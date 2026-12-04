@@ -4,6 +4,7 @@ struct SoundStudioView: View {
     @EnvironmentObject var sound: SoundSettings
     @EnvironmentObject var themes: ThemeManager
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var player: PlayerController
     @Environment(\.dismiss) private var dismiss
     var showsDone = false
 
@@ -18,6 +19,33 @@ struct SoundStudioView: View {
                 .themedRow()
             } footer: {
                 Text("Shapes the sound live while you listen. Switch it off to hear the file exactly as downloaded.")
+            }
+
+            Section {
+                HStack(spacing: 12) {
+                    Image(systemName: player.backend == .studio ? "waveform.circle.fill" : "play.circle.fill")
+                        .font(.title2)
+                        .foregroundColor(player.backend == .studio ? themes.theme.accent : .orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(player.backend == .studio ? "Studio player · effects on" : "Simple player · no effects")
+                            .font(.subheadline.weight(.semibold))
+                        if let issue = player.audioIssue {
+                            Text(issue).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .themedRow()
+                Toggle(isOn: Binding(get: { player.forceSimple }, set: { player.setForceSimple($0) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Use simple player")
+                        Text("Apple's standard player. Always works, but Sound Studio effects are off.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .tint(themes.theme.accent)
+                .themedRow()
+            } header: {
+                Text("Player")
             }
 
             if sound.enabled {

@@ -142,10 +142,19 @@ final class DownloadManager: ObservableObject {
                         Task { @MainActor in DownloadManager.shared.enhanceProgress(id, f) }
                     }
                 }.value
-                try? fm.removeItem(at: dest)
-                try fm.moveItem(at: out, to: dest)
-                steps = result.steps
-                sourceName = result.source
+                // Safety net: never keep an enhanced file that came out silent or unreadable.
+                if let peak = AudioEnhancer.filePeak(out), peak > 0.001 {
+                    try? fm.removeItem(at: dest)
+                    try fm.moveItem(at: out, to: dest)
+                    steps = result.steps
+                    sourceName = result.source
+                } else {
+                    let fallback = work.appendingPathComponent("original.m4a")
+                    guard await AudioEnhancer.remux(raw, to: fallback) else { throw EnhanceError.unreadable }
+                    try? fm.removeItem(at: dest)
+                    try fm.moveItem(at: fallback, to: dest)
+                    steps = ["Enhancement didn't work for this song, so the original audio was kept"]
+                }
             }
             progress[id] = nil
 

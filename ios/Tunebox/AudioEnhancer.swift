@@ -298,7 +298,7 @@ enum AudioEnhancer {
         return best
     }
 
-    private static func filePeak(_ url: URL) -> Float? {
+    static func filePeak(_ url: URL) -> Float? {
         guard let file = try? AVAudioFile(forReading: url),
               let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 65536) else { return nil }
         var best: Float = 0
