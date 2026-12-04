@@ -134,6 +134,13 @@ enum YouTubeLink {
     }
 }
 
+/// Total size of a list of songs.
+func totalBytes(_ tracks: [Track]) -> Int64 {
+    var sum: Int64 = 0
+    for t in tracks { sum += t.fileSize ?? 0 }
+    return sum
+}
+
 func formatBytes(_ bytes: Int64) -> String {
     let f = ByteCountFormatter()
     f.allowedUnits = bytes >= 1_000_000_000 ? [.useGB] : [.useMB]

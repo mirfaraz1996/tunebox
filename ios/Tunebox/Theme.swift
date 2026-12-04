@@ -284,12 +284,12 @@ struct DecorationLayer: View {
         case .petals, .hearts:
             let count = Int(22 * density)
             for i in 0..<count {
-                let speed = 18 + 26 * rnd(i, 1)
-                let span = h + 60
-                let y = (t * speed + rnd(i, 2) * span).truncatingRemainder(dividingBy: span) - 30
-                let x = rnd(i, 3) * w + sin(t * 0.7 + rnd(i, 4) * 6) * 28
-                let angle = t * (0.4 + rnd(i, 5)) + rnd(i, 6) * 6
-                let scale = 0.7 + 0.6 * rnd(i, 7)
+                let speed: Double = 18 + 26 * rnd(i, 1)
+                let span: Double = h + 60
+                let y: Double = (t * speed + rnd(i, 2) * span).truncatingRemainder(dividingBy: span) - 30
+                let x: Double = rnd(i, 3) * w + sin(t * 0.7 + rnd(i, 4) * 6) * 28
+                let angle: Double = t * (0.4 + rnd(i, 5)) + rnd(i, 6) * 6
+                let scale: Double = 0.7 + 0.6 * rnd(i, 7)
                 let shape: Path
                 if kind == .hearts {
                     shape = Self.heart(size: 11 * scale)
@@ -303,18 +303,20 @@ struct DecorationLayer: View {
         case .stars:
             let count = Int(70 * density)
             for i in 0..<count {
-                let x = rnd(i, 1) * w
-                let y = rnd(i, 2) * h * 0.75
-                let r = 0.6 + 1.6 * rnd(i, 3)
-                let twinkle = 0.15 + 0.85 * abs(sin(t * (0.4 + rnd(i, 4)) + rnd(i, 5) * 10))
+                let x: Double = rnd(i, 1) * w
+                let y: Double = rnd(i, 2) * h * 0.75
+                let r: Double = 0.6 + 1.6 * rnd(i, 3)
+                let twSpeed: Double = 0.4 + rnd(i, 4)
+                let twWave: Double = sin(t * twSpeed + rnd(i, 5) * 10)
+                let twinkle: Double = 0.15 + 0.85 * abs(twWave)
                 ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
                          with: .color(color.opacity(twinkle * 0.8)))
             }
             // an occasional shooting star
-            let cycle = t.truncatingRemainder(dividingBy: 9)
+            let cycle: Double = t.truncatingRemainder(dividingBy: 9)
             if cycle < 1.2 {
-                let p = cycle / 1.2
-                let sx = w * (0.2 + 0.7 * p), sy = h * (0.08 + 0.25 * p)
+                let p: Double = cycle / 1.2
+                let sx: Double = w * (0.2 + 0.7 * p), sy: Double = h * (0.08 + 0.25 * p)
                 var streak = Path()
                 streak.move(to: CGPoint(x: sx, y: sy))
                 streak.addLine(to: CGPoint(x: sx - 60, y: sy - 22))
@@ -323,47 +325,50 @@ struct DecorationLayer: View {
         case .bubbles:
             let count = Int(18 * density)
             for i in 0..<count {
-                let speed = 14 + 22 * rnd(i, 1)
-                let span = h + 60
-                let y = h + 30 - (t * speed + rnd(i, 2) * span).truncatingRemainder(dividingBy: span)
-                let x = rnd(i, 3) * w + sin(t * 1.1 + rnd(i, 4) * 6) * 10
-                let r = 3 + 9 * rnd(i, 5)
+                let speed: Double = 14 + 22 * rnd(i, 1)
+                let span: Double = h + 60
+                let y: Double = h + 30 - (t * speed + rnd(i, 2) * span).truncatingRemainder(dividingBy: span)
+                let x: Double = rnd(i, 3) * w + sin(t * 1.1 + rnd(i, 4) * 6) * 10
+                let r: Double = 3 + 9 * rnd(i, 5)
                 ctx.stroke(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
                            with: .color(color.opacity(0.35)), lineWidth: 1.2)
             }
         case .snow:
             let count = Int(45 * density)
             for i in 0..<count {
-                let speed = 12 + 22 * rnd(i, 1)
-                let span = h + 20
-                let y = (t * speed + rnd(i, 2) * span).truncatingRemainder(dividingBy: span) - 10
-                let x = rnd(i, 3) * w + sin(t * 0.5 + rnd(i, 4) * 6) * 18
-                let r = 1 + 2.6 * rnd(i, 5)
+                let speed: Double = 12 + 22 * rnd(i, 1)
+                let span: Double = h + 20
+                let y: Double = (t * speed + rnd(i, 2) * span).truncatingRemainder(dividingBy: span) - 10
+                let x: Double = rnd(i, 3) * w + sin(t * 0.5 + rnd(i, 4) * 6) * 18
+                let r: Double = 1 + 2.6 * rnd(i, 5)
                 ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
                          with: .color(color.opacity(0.35 + 0.5 * rnd(i, 6))))
             }
         case .leaves:
             let count = Int(16 * density)
             for i in 0..<count {
-                let speed = 22 + 30 * rnd(i, 1)
-                let span = h + 60
-                let y = (t * speed + rnd(i, 2) * span).truncatingRemainder(dividingBy: span) - 30
-                let x = rnd(i, 3) * w + sin(t * 0.9 + rnd(i, 4) * 6) * 40
-                let angle = t * (0.6 + rnd(i, 5)) + rnd(i, 6) * 6
+                let speed: Double = 22 + 30 * rnd(i, 1)
+                let span: Double = h + 60
+                let y: Double = (t * speed + rnd(i, 2) * span).truncatingRemainder(dividingBy: span) - 30
+                let x: Double = rnd(i, 3) * w + sin(t * 0.9 + rnd(i, 4) * 6) * 40
+                let angle: Double = t * (0.6 + rnd(i, 5)) + rnd(i, 6) * 6
                 let leaf = Self.leaf(size: 9 + 7 * rnd(i, 7))
                 let transform = CGAffineTransform(rotationAngle: angle)
                     .concatenating(CGAffineTransform(translationX: x, y: y))
-                let hueShift = rnd(i, 8)
+                let hueShift: Double = rnd(i, 8)
                 let tint = hueShift < 0.33 ? color : (hueShift < 0.66 ? Color(red: 0.85, green: 0.3, blue: 0.15) : Color(red: 0.93, green: 0.65, blue: 0.2))
                 ctx.fill(leaf.applying(transform), with: .color(tint.opacity(0.55)))
             }
         case .fireflies:
             let count = Int(22 * density)
             for i in 0..<count {
-                let x = rnd(i, 1) * w + sin(t * (0.2 + 0.3 * rnd(i, 2)) + rnd(i, 3) * 6) * 40
-                let y = h * (0.25 + 0.75 * rnd(i, 4)) + cos(t * (0.15 + 0.25 * rnd(i, 5)) + rnd(i, 6) * 6) * 30
-                let glow = max(0, sin(t * (0.8 + rnd(i, 7)) + rnd(i, 8) * 10))
-                let r = 10.0 * (0.6 + 0.4 * glow)
+                let driftX: Double = sin(t * (0.2 + 0.3 * rnd(i, 2)) + rnd(i, 3) * 6)
+                let driftY: Double = cos(t * (0.15 + 0.25 * rnd(i, 5)) + rnd(i, 6) * 6)
+                let x: Double = rnd(i, 1) * w + driftX * 40
+                let y: Double = h * (0.25 + 0.75 * rnd(i, 4)) + driftY * 30
+                let blink: Double = sin(t * (0.8 + rnd(i, 7)) + rnd(i, 8) * 10)
+                let glow: Double = max(0, blink)
+                let r: Double = 10.0 * (0.6 + 0.4 * glow)
                 let center = CGPoint(x: x, y: y)
                 ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
                          with: .radialGradient(Gradient(colors: [color.opacity(0.75 * glow), color.opacity(0)]),
@@ -374,11 +379,11 @@ struct DecorationLayer: View {
         case .rain:
             let count = Int(70 * density)
             for i in 0..<count {
-                let speed = 380 + 260 * rnd(i, 1)
-                let span = h + 40
-                let y = (t * speed + rnd(i, 2) * span).truncatingRemainder(dividingBy: span) - 20
-                let x = (rnd(i, 3) * (w + 60) - 30) + y * 0.12
-                let len = 10 + 14 * rnd(i, 4)
+                let speed: Double = 380 + 260 * rnd(i, 1)
+                let span: Double = h + 40
+                let y: Double = (t * speed + rnd(i, 2) * span).truncatingRemainder(dividingBy: span) - 20
+                let x: Double = (rnd(i, 3) * (w + 60) - 30) + y * 0.12
+                let len: Double = 10 + 14 * rnd(i, 4)
                 var drop = Path()
                 drop.move(to: CGPoint(x: x, y: y))
                 drop.addLine(to: CGPoint(x: x - len * 0.12, y: y - len))
@@ -386,17 +391,20 @@ struct DecorationLayer: View {
             }
         case .aurora:
             for band in 0..<3 {
-                let b = Double(band)
+                let b: Double = Double(band)
                 var path = Path()
-                let baseY = h * (0.12 + 0.1 * b)
-                let thickness = h * (0.12 + 0.04 * b)
+                let baseY: Double = h * (0.12 + 0.1 * b)
+                let thickness: Double = h * (0.12 + 0.04 * b)
                 path.move(to: CGPoint(x: 0, y: baseY))
                 for step in stride(from: 0.0, through: Double(w), by: 12) {
-                    let y = baseY + sin(step / 90 + t * (0.25 + 0.1 * b) + b * 2) * 22 + sin(step / 37 + t * 0.4) * 8
+                    let slow: Double = sin(step / 90 + t * (0.25 + 0.1 * b) + b * 2)
+                    let fast: Double = sin(step / 37 + t * 0.4)
+                    let y: Double = baseY + slow * 22 + fast * 8
                     path.addLine(to: CGPoint(x: step, y: y))
                 }
                 for step in stride(from: Double(w), through: 0.0, by: -12) {
-                    let y = baseY + thickness + sin(step / 110 + t * (0.2 + 0.1 * b) + b) * 26
+                    let wave: Double = sin(step / 110 + t * (0.2 + 0.1 * b) + b)
+                    let y: Double = baseY + thickness + wave * 26
                     path.addLine(to: CGPoint(x: step, y: y))
                 }
                 path.closeSubpath()
@@ -406,25 +414,26 @@ struct DecorationLayer: View {
                                                      endPoint: CGPoint(x: 0, y: baseY + thickness + 30)))
             }
             for i in 0..<Int(40 * density) {
-                let r = 0.5 + 1.2 * rnd(i, 3)
-                let tw = 0.2 + 0.8 * abs(sin(t * (0.3 + rnd(i, 4)) + rnd(i, 5) * 9))
+                let r: Double = 0.5 + 1.2 * rnd(i, 3)
+                let twWave: Double = sin(t * (0.3 + rnd(i, 4)) + rnd(i, 5) * 9)
+                let tw: Double = 0.2 + 0.8 * abs(twWave)
                 ctx.fill(Path(ellipseIn: CGRect(x: rnd(i, 1) * w, y: rnd(i, 2) * h * 0.6, width: r * 2, height: r * 2)),
                          with: .color(.white.opacity(0.6 * tw)))
             }
         case .synthwave:
             // Sun
-            let sunR = min(w, h) * 0.22
-            let sunX = w / 2, sunY = h * 0.62
+            let sunR: Double = min(w, h) * 0.22
+            let sunX: Double = w / 2, sunY: Double = h * 0.62
             ctx.fill(Path(ellipseIn: CGRect(x: sunX - sunR, y: sunY - sunR, width: sunR * 2, height: sunR * 2)),
                      with: .linearGradient(Gradient(colors: [Color(red: 1, green: 0.85, blue: 0.3).opacity(0.55), color.opacity(0.45)]),
                                            startPoint: CGPoint(x: sunX, y: sunY - sunR), endPoint: CGPoint(x: sunX, y: sunY + sunR)))
             // Horizon + perspective grid
-            let horizon = h * 0.7
+            let horizon: Double = h * 0.7
             ctx.fill(Path(CGRect(x: 0, y: horizon, width: w, height: h - horizon)), with: .color(.black.opacity(0.35)))
-            let scroll = t.truncatingRemainder(dividingBy: 1)
+            let scroll: Double = t.truncatingRemainder(dividingBy: 1)
             for k in 0..<12 {
-                let p = (Double(k) + scroll) / 12
-                let y = horizon + (h - horizon) * p * p
+                let p: Double = (Double(k) + scroll) / 12
+                let y: Double = horizon + (h - horizon) * p * p
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: y))
                 line.addLine(to: CGPoint(x: w, y: y))
@@ -433,21 +442,22 @@ struct DecorationLayer: View {
             for k in -8...8 {
                 var line = Path()
                 line.move(to: CGPoint(x: w / 2 + Double(k) * 14, y: horizon))
-                line.addLine(to: CGPoint(x: w / 2 + Double(k) * w * 0.18, y: h))
+                let spread: Double = Double(k) * w * 0.18
+                line.addLine(to: CGPoint(x: w / 2 + spread, y: h))
                 ctx.stroke(line, with: .color(color.opacity(0.3)), lineWidth: 1)
             }
         case .halftone:
             // Manga screentone: dots that grow toward the bottom-right corner.
-            let step = 11.0
+            let step: Double = 11.0
             var y = 0.0
             while y < Double(h) {
                 var x = 0.0
                 let row = Int(y / step)
                 while x < Double(w) {
-                    let fx = x / Double(w), fy = y / Double(h)
-                    let strength = max(0, (fx + fy) / 2 - 0.35) / 0.65
-                    let r = 0.4 + 2.6 * strength
-                    let cx = x + (row % 2 == 0 ? 0 : step / 2)
+                    let fx: Double = x / Double(w), fy: Double = y / Double(h)
+                    let strength: Double = max(0, (fx + fy) / 2 - 0.35) / 0.65
+                    let r: Double = 0.4 + 2.6 * strength
+                    let cx: Double = x + (row % 2 == 0 ? 0 : step / 2)
                     ctx.fill(Path(ellipseIn: CGRect(x: cx - r, y: y - r, width: r * 2, height: r * 2)),
                              with: .color(color.opacity(0.07 + 0.08 * strength)))
                     x += step
@@ -465,7 +475,7 @@ struct DecorationLayer: View {
                      with: .radialGradient(Gradient(colors: [color.opacity(0.12), .clear]), center: center,
                                            startRadius: 0, endRadius: max(w, h) * 0.7))
         case .dotgrid:
-            let step = 22.0
+            let step: Double = 22.0
             var y = step / 2
             while y < Double(h) {
                 var x = step / 2
@@ -478,11 +488,14 @@ struct DecorationLayer: View {
             }
         case .waves:
             for i in 0..<5 {
-                let baseY = h * (0.55 + 0.09 * Double(i))
+                let layer: Double = Double(i)
+                let baseY: Double = h * (0.55 + 0.09 * layer)
+                let amplitude: Double = 14 + 4 * layer
                 var path = Path()
                 path.move(to: CGPoint(x: 0, y: baseY))
-                for x in stride(from: 0.0, through: Double(w), by: 8) {
-                    path.addLine(to: CGPoint(x: x, y: baseY + sin(x / 70 + Double(i) * 1.3) * (14 + 4 * Double(i))))
+                for x in stride(from: 0.0, through: w, by: 8) {
+                    let wave: Double = sin(x / 70 + layer * 1.3)
+                    path.addLine(to: CGPoint(x: x, y: baseY + wave * amplitude))
                 }
                 path.addLine(to: CGPoint(x: w, y: h))
                 path.addLine(to: CGPoint(x: 0, y: h))
@@ -491,7 +504,7 @@ struct DecorationLayer: View {
             }
         case .glow:
             // Two soft light blooms, like stage lights.
-            let side = max(w, h)
+            let side: Double = max(w, h)
             let blooms: [(center: CGPoint, radius: Double, alpha: Double)] = [
                 (CGPoint(x: w * 0.15, y: h * 0.08), side * 0.55, 0.30),
                 (CGPoint(x: w * 0.95, y: h * 0.6), side * 0.5, 0.18),
@@ -504,10 +517,11 @@ struct DecorationLayer: View {
         case .sparkles:
             let count = Int(28 * density)
             for i in 0..<count {
-                let x = rnd(i, 1) * w + sin(t * 0.3 + rnd(i, 2) * 6) * 12
-                let y = rnd(i, 3) * h + cos(t * 0.25 + rnd(i, 4) * 6) * 12
-                let pulse = abs(sin(t * (0.6 + rnd(i, 5)) + rnd(i, 6) * 10))
-                let s = (4 + 8 * rnd(i, 7)) * (0.4 + 0.6 * pulse)
+                let x: Double = rnd(i, 1) * w + sin(t * 0.3 + rnd(i, 2) * 6) * 12
+                let y: Double = rnd(i, 3) * h + cos(t * 0.25 + rnd(i, 4) * 6) * 12
+                let pulseWave: Double = sin(t * (0.6 + rnd(i, 5)) + rnd(i, 6) * 10)
+                let pulse: Double = abs(pulseWave)
+                let s: Double = (4 + 8 * rnd(i, 7)) * (0.4 + 0.6 * pulse)
                 ctx.fill(Self.sparkle(size: s).applying(CGAffineTransform(translationX: x, y: y)),
                          with: .color(color.opacity(0.25 + 0.6 * pulse)))
             }
@@ -516,7 +530,7 @@ struct DecorationLayer: View {
 
     static func sparkle(size s: Double) -> Path {
         var p = Path()
-        let k = s * 0.22
+        let k: Double = s * 0.22
         p.move(to: CGPoint(x: 0, y: -s))
         p.addQuadCurve(to: CGPoint(x: s, y: 0), control: CGPoint(x: k, y: -k))
         p.addQuadCurve(to: CGPoint(x: 0, y: s), control: CGPoint(x: k, y: k))

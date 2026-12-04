@@ -271,10 +271,7 @@ struct EQCurveView: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            let points: [CGPoint] = gains.enumerated().map { i, g in
-                CGPoint(x: w * CGFloat(i) / CGFloat(max(gains.count - 1, 1)),
-                        y: h / 2 - CGFloat(g) / 12 * (h / 2 - 6))
-            }
+            let points: [CGPoint] = curvePoints(width: w, height: h)
             ZStack {
                 Path { p in
                     p.move(to: CGPoint(x: 0, y: h / 2))
@@ -288,6 +285,18 @@ struct EQCurveView: View {
             }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: gains)
+    }
+
+    private func curvePoints(width w: CGFloat, height h: CGFloat) -> [CGPoint] {
+        let steps: CGFloat = CGFloat(max(gains.count - 1, 1))
+        let half: CGFloat = h / 2
+        var pts: [CGPoint] = []
+        for (i, g) in gains.enumerated() {
+            let x: CGFloat = w * CGFloat(i) / steps
+            let y: CGFloat = half - CGFloat(g) / 12 * (half - 6)
+            pts.append(CGPoint(x: x, y: y))
+        }
+        return pts
     }
 
     private func curve(_ pts: [CGPoint], closeTo bottom: CGFloat?) -> Path {

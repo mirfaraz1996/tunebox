@@ -9,6 +9,13 @@ struct SettingsView: View {
 
     @AppStorage("onboarded.v4") private var onboardedAgain = true
 
+    private var genreSummary: String {
+        let names: [String] = settings.genres.compactMap { Genre.named($0)?.name }
+        let shown: String = names.prefix(2).joined(separator: ", ")
+        let extra: Int = names.count - 2
+        return extra > 0 ? "\(shown) +\(extra)" : shown
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -66,8 +73,7 @@ struct SettingsView: View {
                         HStack {
                             Text("Favourite genres")
                             Spacer()
-                            Text(settings.genres.compactMap { Genre.named($0)?.name }.prefix(2).joined(separator: ", ")
-                                 + (settings.genres.count > 2 ? " +\(settings.genres.count - 2)" : ""))
+                            Text(genreSummary)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }

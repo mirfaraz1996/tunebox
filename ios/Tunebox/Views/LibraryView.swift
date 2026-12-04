@@ -123,7 +123,7 @@ struct LibraryView: View {
                 }
             }
         } header: {
-            Text("\(songs.count) songs · \(formatBytes(songs.reduce(0) { $0 + ($1.fileSize ?? 0) }))")
+            Text("\(songs.count) songs · \(formatBytes(totalBytes(songs)))")
         }
     }
 
@@ -147,7 +147,7 @@ struct LibraryView: View {
                         PlaylistCover(trackIDs: pl.trackIDs, size: 56)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(pl.name).font(.body.weight(.semibold))
-                            Text("\(tracks.count) songs · \(formatBytes(tracks.reduce(0) { $0 + ($1.fileSize ?? 0) }))")
+                            Text("\(tracks.count) songs · \(formatBytes(totalBytes(tracks)))")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -272,7 +272,7 @@ struct PlaylistView: View {
                 VStack(spacing: 12) {
                     PlaylistCover(trackIDs: playlist?.trackIDs ?? [], size: 170)
                         .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
-                    Text("\(tracks.count) songs · \(formatBytes(tracks.reduce(0) { $0 + ($1.fileSize ?? 0) }))")
+                    Text("\(tracks.count) songs · \(formatBytes(totalBytes(tracks)))")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -337,7 +337,7 @@ struct ArtistView: View {
                         ArtworkView(id: first.id, size: 150, corner: 75)
                             .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
                     }
-                    Text("\(tracks.count) songs · \(formatBytes(tracks.reduce(0) { $0 + ($1.fileSize ?? 0) }))")
+                    Text("\(tracks.count) songs · \(formatBytes(totalBytes(tracks)))")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

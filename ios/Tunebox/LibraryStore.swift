@@ -97,7 +97,7 @@ final class LibraryStore: ObservableObject {
             .sorted { $0.tracks.count != $1.tracks.count ? $0.tracks.count > $1.tracks.count : $0.name < $1.name }
     }
 
-    var totalSize: Int64 { downloaded.reduce(0) { $0 + ($1.fileSize ?? 0) } }
+    var totalSize: Int64 { totalBytes(downloaded) }
 
     func measuredSize(_ id: String) -> Int64? {
         guard let attrs = try? fm.attributesOfItem(atPath: fileURL(for: id).path),
@@ -159,12 +159,19 @@ final class LibraryStore: ObservableObject {
 
     /// Favourites + most played + a few random picks, shuffled: changes every day.
     var dailyMix: [Track] {
-        var seed = SeededGenerator(seed: UInt64(Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 1))
-        let core = Array((favorites + mostPlayed.prefix(15)).reduce(into: [Track]()) { acc, t in
-            if !acc.contains(where: { $0.id == t.id }) { acc.append(t) }
-        }.prefix(25))
-        let extras = downloaded.filter { t in !core.contains { $0.id == t.id } }.shuffled(using: &seed).prefix(10)
-        return (core + extras).shuffled(using: &seed)
+        let day: Int = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 1
+        var seed = SeededGenerator(seed: UInt64(day))
+        var core: [Track] = []
+        var picked = Set<String>()
+        let candidates: [Track] = favorites + Array(mostPlayed.prefix(15))
+        for t in candidates where core.count < 25 && !picked.contains(t.id) {
+            core.append(t)
+            picked.insert(t.id)
+        }
+        let others: [Track] = downloaded.filter { !picked.contains($0.id) }
+        let extras: [Track] = Array(others.shuffled(using: &seed).prefix(10))
+        let mix: [Track] = core + extras
+        return mix.shuffled(using: &seed)
     }
 
     /// Songs you haven't played for two weeks (or never).

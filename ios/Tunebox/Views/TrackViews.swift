@@ -10,14 +10,21 @@ struct EqualizerBars: View {
             let t = timeline.date.timeIntervalSinceReferenceDate
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(0..<3, id: \.self) { i in
-                    let phase = sin(t * (5 + Double(i) * 1.7) + Double(i) * 1.3)
                     Capsule()
                         .fill(color)
-                        .frame(width: 3, height: animating ? 5 + 9 * abs(phase) : 4)
+                        .frame(width: 3, height: barHeight(i, t))
                 }
             }
             .frame(width: 15, height: 14, alignment: .bottom)
         }
+    }
+
+    private func barHeight(_ i: Int, _ t: Double) -> CGFloat {
+        guard animating else { return 4 }
+        let speed: Double = 5.0 + Double(i) * 1.7
+        let offset: Double = Double(i) * 1.3
+        let phase: Double = sin(t * speed + offset)
+        return CGFloat(5.0 + 9.0 * abs(phase))
     }
 }
 

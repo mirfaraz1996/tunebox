@@ -340,7 +340,9 @@ enum AudioEnhancer {
             let t = Double(i) / Double(max(1, top - c))
             let fadeIn = min(max(t / 0.08, 0), 1)
             let fadeOut = min(max((1 - t) / 0.25, 0), 1)
-            taper[i] = Float(fadeIn * fadeOut * pow(10, (-6 - 6 * t) / 20))
+            let levelDB: Double = -6 - 6 * t
+            let level: Double = pow(10.0, levelDB / 20)
+            taper[i] = Float(fadeIn * fadeOut * level)
         }
 
         let window = hann(n)

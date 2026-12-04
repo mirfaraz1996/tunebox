@@ -90,7 +90,7 @@ struct NowPlayingView: View {
                             Button { showSound = true } label: {
                                 Image(systemName: "slider.vertical.3")
                                     .font(.title3)
-                                    .foregroundColor(sound.enabled && (sound.presetID != "flat" || sound.vibe != .normal || sound.spatial8D) ? themes.theme.accent : .secondary)
+                                    .foregroundColor(soundActive ? themes.theme.accent : Color.secondary)
                             }
                             Spacer()
                             sleepMenu
@@ -141,6 +141,13 @@ struct NowPlayingView: View {
         }
     }
 
+    private var sleepOn: Bool { player.sleepEnd != nil || player.sleepAfterSong }
+
+    private var soundActive: Bool {
+        guard sound.enabled else { return false }
+        return sound.presetID != "flat" || sound.vibe != .normal || sound.spatial8D
+    }
+
     private var sleepMenu: some View {
         Menu {
             if player.sleepEnd != nil || player.sleepAfterSong {
@@ -154,13 +161,13 @@ struct NowPlayingView: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: player.sleepEnd != nil || player.sleepAfterSong ? "moon.zzz.fill" : "moon.zzz")
+                Image(systemName: sleepOn ? "moon.zzz.fill" : "moon.zzz")
                     .font(.title3)
                 if let end = player.sleepEnd {
                     Text(end, style: .timer).font(.caption.monospacedDigit())
                 }
             }
-            .foregroundColor(player.sleepEnd != nil || player.sleepAfterSong ? themes.theme.accent : .secondary)
+            .foregroundColor(sleepOn ? themes.theme.accent : Color.secondary)
         }
     }
 
