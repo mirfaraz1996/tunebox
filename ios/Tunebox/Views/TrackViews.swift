@@ -1,30 +1,15 @@
 import SwiftUI
 
-/// Little animated bars shown next to the song that's playing.
+/// Marks the song that's playing (static: no per-frame drawing).
 struct EqualizerBars: View {
     var animating: Bool
     var color: Color
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !animating)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(0..<3, id: \.self) { i in
-                    Capsule()
-                        .fill(color)
-                        .frame(width: 3, height: barHeight(i, t))
-                }
-            }
-            .frame(width: 15, height: 14, alignment: .bottom)
-        }
-    }
-
-    private func barHeight(_ i: Int, _ t: Double) -> CGFloat {
-        guard animating else { return 4 }
-        let speed: Double = 5.0 + Double(i) * 1.7
-        let offset: Double = Double(i) * 1.3
-        let phase: Double = sin(t * speed + offset)
-        return CGFloat(5.0 + 9.0 * abs(phase))
+        Image(systemName: animating ? "speaker.wave.2.fill" : "speaker.fill")
+            .font(.system(size: 13, weight: .bold))
+            .foregroundColor(color)
+            .frame(width: 18, height: 16)
     }
 }
 

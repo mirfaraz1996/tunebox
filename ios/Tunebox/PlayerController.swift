@@ -4,13 +4,22 @@ import UIKit
 
 /// Plays downloaded songs with two interchangeable backends:
 ///
-///  • Studio (AVAudioEngine): file ─▶ player ─▶ time/pitch (vibes) ─▶ 10-band EQ ─▶ reverb ─▶ panner (8D) ─▶ out
+///  • Studio (AVAudioEngine): file ─▶ player (8D pan) ─▶ rate converter ─▶ time/pitch (vibes) ─▶ 10-band EQ ─▶ reverb ─▶ out
+///    All effects run at the output device's own sample rate (speaker 48 kHz, Bluetooth often 44.1 kHz).
 ///    Needed for Sound Studio. If it can't start, or produces no sound within a second, Tunebox
 ///    switches to the simple backend automatically and says why in Sound Studio.
 ///  • Simple (AVPlayer): Apple's standard player. Always works; no effects.
 ///
 /// Also handles background audio, lock-screen / Control Center / car controls, interruptions,
 /// headphone unplugging, shuffle, repeat, 8D panning and the sleep timer.
+/// Playback position, kept separate so only the progress bar and player screen redraw while a
+/// song plays (not every list on every screen).
+@MainActor
+final class PlaybackClock: ObservableObject {
+    @Published var time: Double = 0
+    @Published var duration: Double = 0
+}
+
 @MainActor
 final class PlayerController: ObservableObject {
     static let shared = PlayerController()
@@ -21,8 +30,22 @@ final class PlayerController: ObservableObject {
     @Published private(set) var queue: [Track] = []
     @Published private(set) var index: Int = 0
     @Published private(set) var isPlaying = false
-    @Published private(set) var currentTime: Double = 0
-    @Published private(set) var duration: Double = 0
+    let clock = PlaybackClock()
+    private var position: Double = 0
+
+    /// Current position (exact); the clock is updated a few times a second for the UI.
+    var currentTime: Double {
+        get { position }
+        set {
+            position = newValue
+            if abs(clock.time - newValue) >= 0.2 || newValue == 0 { clock.time = newValue }
+        }
+    }
+
+    var duration: Double {
+        get { clock.duration }
+        set { if clock.duration != newValue { clock.duration = newValue } }
+    }
     @Published private(set) var shuffle = false
     @Published private(set) var repeatMode: RepeatMode = .off
     @Published private(set) var sleepEnd: Date?
@@ -32,14 +55,17 @@ final class PlayerController: ObservableObject {
     @Published private(set) var audioIssue: String?
 
     // Studio backend
-    private let engine = AVAudioEngine()
+    // Created lazily, after the audio session is configured (an engine made earlier can bind
+    // to the wrong output format and play silently until the route changes).
+    private lazy var engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
+    private let converter = AVAudioMixerNode()   // converts the song's rate to the device's rate
     private let timePitch = AVAudioUnitTimePitch()
     private let eq = AVAudioUnitEQ(numberOfBands: 10)
     private let reverb = AVAudioUnitReverb()
-    private let panner = AVAudioMixerNode()   // a mixer, because only mixers can pan (for 8D)
     private var file: AVAudioFile?
     private var connectedFormat: AVAudioFormat?
+    private var connectedRate: Double = 0
     private var startFrame: AVAudioFramePosition = 0
     private var scheduleToken = 0
 
@@ -62,10 +88,10 @@ final class PlayerController: ObservableObject {
         }
 
         engine.attach(node)
+        engine.attach(converter)
         engine.attach(timePitch)
         engine.attach(eq)
         engine.attach(reverb)
-        engine.attach(panner)
         reverb.loadFactoryPreset(.largeHall)
         for (i, band) in eq.bands.enumerated() {
             band.filterType = i == 0 ? .lowShelf : (i == 9 ? .highShelf : .parametric)
@@ -307,6 +333,13 @@ final class PlayerController: ObservableObject {
 
     var forceSimple: Bool { UserDefaults.standard.bool(forKey: "player.forceSimple") }
 
+    /// Try the effects engine again (Sound Studio's "Try again" button).
+    func retryStudio() {
+        guard !forceSimple else { return }
+        audioIssue = nil
+        switchBackend(to: .studio, at: currentTime, play: isPlaying)
+    }
+
     private func fallBackToSimple(_ reason: String = "The effects engine couldn't start on this device.") {
         audioIssue = reason + " Playing with the simple player (no effects) instead."
         switchBackend(to: .simple, at: currentTime, play: true)
@@ -376,7 +409,7 @@ final class PlayerController: ObservableObject {
         reverb.wetDryMix = mix
         reverb.bypass = mix <= 0
 
-        if !s.spatial8D || !s.enabled { panner.pan = 0 }
+        if !s.spatial8D || !s.enabled { node.pan = 0 }
         if isPlaying { startTicker() }
         updateNowPlaying()
     }
@@ -393,7 +426,7 @@ final class PlayerController: ObservableObject {
                 let f = try AVAudioFile(forReading: url)
                 scheduleToken += 1
                 node.stop()
-                if connectedFormat == nil || connectedFormat != f.processingFormat {
+                if connectedFormat == nil || connectedFormat != f.processingFormat || connectedRate != outputRate() {
                     connectChain(f.processingFormat)
                 }
                 file = f
@@ -432,18 +465,30 @@ final class PlayerController: ObservableObject {
 
     // MARK: Studio engine internals
 
-    private func connectChain(_ format: AVAudioFormat) {
+    /// The current output device's sample rate (speaker, Bluetooth, AirPlay…).
+    private func outputRate() -> Double {
+        let hw = engine.outputNode.outputFormat(forBus: 0).sampleRate
+        if hw > 0 { return hw }
+        let session = AVAudioSession.sharedInstance().sampleRate
+        return session > 0 ? session : 48000
+    }
+
+    private func connectChain(_ fileFormat: AVAudioFormat) {
         if engine.isRunning { engine.stop() }
-        for n in [node, timePitch, eq, reverb, panner] as [AVAudioNode] {
+        for n in [node, converter, timePitch, eq, reverb] as [AVAudioNode] {
             engine.disconnectNodeOutput(n)
         }
-        engine.connect(node, to: timePitch, format: format)
-        engine.connect(timePitch, to: eq, format: format)
-        engine.connect(eq, to: reverb, format: format)
-        engine.connect(reverb, to: panner, format: format)
-        engine.connect(panner, to: engine.mainMixerNode, format: format)
+        let rate = outputRate()
+        let fx = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) ?? fileFormat
+        engine.connect(node, to: converter, format: fileFormat)          // song's own rate
+        engine.connect(converter, to: timePitch, format: fx)             // device rate from here on
+        engine.connect(timePitch, to: eq, format: fx)
+        engine.connect(eq, to: reverb, format: fx)
+        engine.connect(reverb, to: engine.mainMixerNode, format: fx)
+        engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)  // re-bind to the current device
         engine.mainMixerNode.outputVolume = 1
-        connectedFormat = format
+        connectedFormat = fileFormat
+        connectedRate = rate
     }
 
     /// Starts the engine if needed. Returns false (and records why) if it can't.
@@ -498,8 +543,9 @@ final class PlayerController: ObservableObject {
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard let self, self.backend == .studio, self.isPlaying, token == self.scheduleToken else { return }
             self.updateStudioTime()
-            let rendering = self.engine.isRunning && self.node.isPlaying && self.currentTime > startedAt + 0.2
-            if !rendering {
+            let running: Bool = self.engine.isRunning && self.node.isPlaying
+            let advanced: Bool = self.currentTime > startedAt + 0.2
+            if !(running && advanced) {
                 self.fallBackToSimple("The effects engine started but produced no sound.")
             }
         }
@@ -525,7 +571,7 @@ final class PlayerController: ObservableObject {
         guard backend == .studio, file != nil else { return }
         let wasPlaying = isPlaying
         let position = currentTime
-        if let format = connectedFormat { connectChain(format) }
+        if let f = file { connectChain(f.processingFormat) }
         schedule(from: position, play: wasPlaying)
         updateNowPlaying()
     }
@@ -562,7 +608,7 @@ final class PlayerController: ObservableObject {
         if fast {
             // 8D: the sound slowly circles around your head (best with headphones).
             spatialPhase += (1.0 / 30) * 0.45
-            panner.pan = Float(sin(spatialPhase) * 0.9)
+            node.pan = Float(sin(spatialPhase) * 0.9)
         }
     }
 

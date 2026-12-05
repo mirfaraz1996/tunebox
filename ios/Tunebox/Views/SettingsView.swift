@@ -32,9 +32,6 @@ struct SettingsView: View {
                         }
                     }
                     .themedRow()
-                    Toggle("Animated backgrounds", isOn: $themes.animatedBackground.animation())
-                        .tint(themes.theme.accent)
-                        .themedRow()
                 }
 
                 Section("Sound") {
@@ -44,7 +41,7 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "slider.vertical.3")
                                 .font(.title3)
-                                .foregroundColor(.white)
+                                .foregroundColor(themes.theme.onAccent)
                                 .frame(width: 40, height: 40)
                                 .background(themes.theme.accent, in: RoundedRectangle(cornerRadius: 10))
                             VStack(alignment: .leading, spacing: 2) {
@@ -219,9 +216,7 @@ struct ThemeCard: View {
             ZStack(alignment: .topLeading) {
                 LinearGradient(colors: theme.background.count > 1 ? theme.background : [theme.background[0], theme.background[0]],
                                startPoint: .top, endPoint: .bottom)
-                if theme.decoration != .none {
-                    DecorationLayer(kind: theme.decoration, color: theme.decorationColor, animated: selected, density: 0.45)
-                }
+
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(0..<3, id: \.self) { i in
                         HStack(spacing: 6) {
@@ -241,7 +236,7 @@ struct ThemeCard: View {
                     HStack {
                         Spacer()
                         Circle().fill(theme.accent).frame(width: 22, height: 22)
-                            .overlay(Image(systemName: "play.fill").font(.system(size: 9)).foregroundColor(.white))
+                            .overlay(Image(systemName: "play.fill").font(.system(size: 9)).foregroundColor(theme.onAccent))
                     }
                 }
                 .padding(10)

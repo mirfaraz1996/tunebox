@@ -35,6 +35,15 @@ struct SoundStudioView: View {
                     }
                 }
                 .themedRow()
+                if player.backend == .simple && !player.forceSimple {
+                    Button {
+                        Haptics.tap()
+                        player.retryStudio()
+                    } label: {
+                        Label("Try the effects engine again", systemImage: "arrow.clockwise")
+                    }
+                    .themedRow()
+                }
                 Toggle(isOn: Binding(get: { player.forceSimple }, set: { player.setForceSimple($0) })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Use simple player")
@@ -192,7 +201,7 @@ struct PresetChip: View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(.subheadline.weight(.semibold))
-                .foregroundColor(selected ? .white : .primary)
+                .foregroundColor(selected ? themes.theme.onAccent : .primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(Capsule().fill(selected ? themes.theme.accent : Color.primary.opacity(0.08)))
@@ -213,7 +222,7 @@ struct VibeTile: View {
                 Image(systemName: vibe.icon).font(.title2)
                 Text(vibe.name).font(.caption.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2)
             }
-            .foregroundColor(selected ? .white : .primary)
+            .foregroundColor(selected ? themes.theme.onAccent : .primary)
             .frame(maxWidth: .infinity, minHeight: 74)
             .background(RoundedRectangle(cornerRadius: 14)
                 .fill(selected ? AnyShapeStyle(LinearGradient(colors: [themes.theme.accent, themes.theme.accent.opacity(0.7)],

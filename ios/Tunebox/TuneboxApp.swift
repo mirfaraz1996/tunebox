@@ -33,6 +33,7 @@ struct TuneboxApp: App {
             case .active:
                 downloads.start()
             case .background:
+                library.flush()
                 BackgroundRefresh.schedule()
             default:
                 break

@@ -198,7 +198,7 @@ struct PlayShuffleRow: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                     .background(themes.theme.accent, in: RoundedRectangle(cornerRadius: 12))
-                    .foregroundColor(.white)
+                    .foregroundColor(themes.theme.onAccent)
             }
             .buttonStyle(PressableStyle())
             Button {
@@ -246,7 +246,7 @@ struct PlaylistCover: View {
                 ZStack {
                     LinearGradient(colors: [themes.theme.accent, themes.theme.accent.opacity(0.4)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
-                    Image(systemName: "music.note.list").font(.title2).foregroundColor(.white)
+                    Image(systemName: "music.note.list").font(.title2).foregroundColor(themes.theme.onAccent)
                 }
                 .frame(width: size, height: size)
             }

@@ -59,7 +59,6 @@ struct HomeView: View {
                     trendingSection
                 }
                 .padding(.vertical, 8)
-                .animation(.spring(response: 0.45, dampingFraction: 0.85), value: library.tracks)
             }
             .background(ThemedBackground())
             .navigationTitle(title)
@@ -89,7 +88,7 @@ struct HomeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     MixCard(title: "Daily Mix", subtitle: "Favourites + new picks, fresh every day",
-                            icon: "sparkles", colors: [themes.theme.accent, themes.theme.accent.opacity(0.45)],
+                            icon: "sparkles", colors: [Color(red: 0.55, green: 0.25, blue: 0.95), Color(red: 0.95, green: 0.3, blue: 0.55)],
                             tracks: library.dailyMix)
                     MixCard(title: "Rediscover", subtitle: "Songs you haven't heard in a while",
                             icon: "clock.arrow.circlepath", colors: [Color(red: 0.36, green: 0.45, blue: 1), Color(red: 0.62, green: 0.3, blue: 0.95)],
@@ -202,7 +201,7 @@ struct HomeView: View {
                             } label: {
                                 Text(cat.name)
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundColor(on ? .white : .primary)
+                                    .foregroundColor(on ? themes.theme.onAccent : .primary)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
                                     .background {

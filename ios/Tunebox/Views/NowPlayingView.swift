@@ -10,12 +10,8 @@ struct NowPlayingView: View {
     @EnvironmentObject var downloads: DownloadManager
 
     @State private var showSound = false
-    @State private var scrubValue: Double = 0
-    @State private var scrubbing = false
     @State private var showQueue = false
     @State private var dragX: CGFloat = 0
-
-    private var shownTime: Double { scrubbing ? scrubValue : player.currentTime }
 
     var body: some View {
         GeometryReader { geo in
@@ -52,37 +48,7 @@ struct NowPlayingView: View {
                             HeartButton(track: t, size: 24)
                         }
 
-                        VStack(spacing: 4) {
-                            Slider(
-                                value: Binding(get: { shownTime }, set: { scrubValue = $0 }),
-                                in: 0...max(player.duration, 1),
-                                onEditingChanged: { editing in
-                                    if editing {
-                                        scrubValue = player.currentTime
-                                        scrubbing = true
-                                    } else {
-                                        player.seek(to: scrubValue)
-                                        scrubbing = false
-                                    }
-                                }
-                            )
-                            .tint(.white)
-                            HStack {
-                                Text(formatTime(shownTime))
-                                Spacer()
-                                let lib = library.track(t.id)
-                                if let size = lib?.fileSize {
-                                    HStack(spacing: 4) {
-                                        if let badge = lib?.qualityBadge { QualityBadge(text: badge) }
-                                        Text(formatBytes(size))
-                                    }
-                                }
-                                Spacer()
-                                Text("-" + formatTime(max(player.duration - shownTime, 0)))
-                            }
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                        }
+                        Scrubber(clock: player.clock, track: library.track(t.id))
 
                         controls
 
@@ -249,6 +215,50 @@ struct NowPlayingView: View {
                 if dx > 80 { Haptics.tap(); player.previous() }
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { dragX = 0 }
             }
+    }
+}
+
+/// Position slider + times. Only this part redraws while the song plays.
+struct Scrubber: View {
+    @ObservedObject var clock: PlaybackClock
+    let track: Track?
+    @EnvironmentObject var player: PlayerController
+    @State private var scrubValue: Double = 0
+    @State private var scrubbing = false
+
+    private var shownTime: Double { scrubbing ? scrubValue : clock.time }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Slider(
+                value: Binding(get: { shownTime }, set: { scrubValue = $0 }),
+                in: 0...max(clock.duration, 1),
+                onEditingChanged: { editing in
+                    if editing {
+                        scrubValue = clock.time
+                        scrubbing = true
+                    } else {
+                        player.seek(to: scrubValue)
+                        scrubbing = false
+                    }
+                }
+            )
+            .tint(.white)
+            HStack {
+                Text(formatTime(shownTime))
+                Spacer()
+                if let size = track?.fileSize {
+                    HStack(spacing: 4) {
+                        if let badge = track?.qualityBadge { QualityBadge(text: badge) }
+                        Text(formatBytes(size))
+                    }
+                }
+                Spacer()
+                Text("-" + formatTime(max(clock.duration - shownTime, 0)))
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
     }
 }
 

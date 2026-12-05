@@ -3,7 +3,31 @@ import UIKit
 
 /// Square cover art cut from the YouTube thumbnail, cached on the phone so it shows offline too.
 enum Artwork {
-    private static let memory = NSCache<NSString, UIImage>()
+    private static let memory: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 400
+        return cache
+    }()
+
+    /// Memory cache only: instant, safe to call while scrolling.
+    static func cached(_ id: String) -> UIImage? {
+        memory.object(forKey: id as NSString)
+    }
+
+    /// For list rows: reads + decodes the image on a background thread so scrolling stays smooth.
+    static func loadForDisplay(_ id: String) async -> UIImage? {
+        if let hit = cached(id) { return hit }
+        let path = localURL(id).path
+        let fromDisk: UIImage? = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let img = UIImage(contentsOfFile: path) else { return nil }
+            return img.preparingForDisplay() ?? img
+        }.value
+        if let fromDisk {
+            memory.setObject(fromDisk, forKey: id as NSString)
+            return fromDisk
+        }
+        return await load(id)
+    }
 
     static var directory: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -70,8 +94,11 @@ struct ArtworkView: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: corner))
         .task(id: id) {
-            image = Artwork.image(id)
-            if image == nil { image = await Artwork.load(id) }
+            if let hit = Artwork.cached(id) {
+                image = hit
+            } else {
+                image = await Artwork.loadForDisplay(id)
+            }
         }
     }
 }

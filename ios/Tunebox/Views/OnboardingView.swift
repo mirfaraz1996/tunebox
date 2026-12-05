@@ -9,8 +9,8 @@ struct OnboardingView: View {
     @State private var page = 0
     @State private var appeared = false
 
-    private static let featuredThemes = ["midnight", "sakura", "neon", "lofirain", "obsidian", "arctic",
-                                         "synthwave", "manga", "aurora", "peach", "velvet", "terminal"]
+    private static let featuredThemes = ["midnight", "sakura", "tokyonight", "shounen", "spiritforest", "magicalgirl",
+                                         "arcade", "pocket", "cyberneon", "fantasyrpg", "esports", "daylight"]
 
     var body: some View {
         ZStack {
@@ -65,7 +65,7 @@ struct OnboardingView: View {
             HStack(spacing: 10) {
                 FeaturePill(icon: "icloud.slash", text: "Plays offline")
                 FeaturePill(icon: "wand.and.stars", text: "Smart Enhance")
-                FeaturePill(icon: "paintpalette", text: "36 themes")
+                FeaturePill(icon: "paintpalette", text: "Anime & game themes")
             }
             .opacity(appeared ? 1 : 0)
             Spacer()
@@ -75,7 +75,7 @@ struct OnboardingView: View {
 
     private var lookPage: some View {
         VStack(alignment: .leading, spacing: 16) {
-            header("Pick your look", "You can change it any time in Settings. There are 36 to choose from.")
+            header("Pick your look", "Anime and game themes, plus classics. Change it any time in Settings.")
             ScrollView(showsIndicators: false) {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     ForEach(Self.featuredThemes.compactMap { id in AppTheme.all.first { $0.id == id } }) { theme in
@@ -130,7 +130,7 @@ struct OnboardingView: View {
                         HStack(alignment: .top, spacing: 14) {
                             Image(systemName: q.icon)
                                 .font(.title2)
-                                .foregroundColor(settings.quality == q ? .white : themes.theme.accent)
+                                .foregroundColor(settings.quality == q ? themes.theme.onAccent : themes.theme.accent)
                                 .frame(width: 46, height: 46)
                                 .background(RoundedRectangle(cornerRadius: 12)
                                     .fill(settings.quality == q ? themes.theme.accent : themes.theme.accent.opacity(0.14)))
@@ -201,7 +201,7 @@ struct OnboardingView: View {
                     Image(systemName: page < 3 ? "arrow.right" : "play.fill")
                 }
                 .font(.headline)
-                .foregroundColor(.white)
+                .foregroundColor(themes.theme.onAccent)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 17)
                 .background(
@@ -254,11 +254,11 @@ struct AppLogo: View {
                 .fill(LinearGradient(colors: [.white.opacity(0.35), .clear], startPoint: .top, endPoint: .center))
             Image(systemName: "music.note")
                 .font(.system(size: size * 0.46, weight: .bold))
-                .foregroundColor(.white)
+                .foregroundColor(themes.theme.onAccent)
                 .offset(x: -size * 0.06)
             Image(systemName: "wave.3.right")
                 .font(.system(size: size * 0.2, weight: .bold))
-                .foregroundColor(.white.opacity(0.85))
+                .foregroundColor(themes.theme.onAccent.opacity(0.85))
                 .offset(x: size * 0.25, y: -size * 0.08)
         }
         .frame(width: size, height: size)

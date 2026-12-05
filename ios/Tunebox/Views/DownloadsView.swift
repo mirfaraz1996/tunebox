@@ -62,7 +62,6 @@ struct DownloadsView: View {
                 }
             }
             .themedList()
-            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: library.tracks)
             .navigationTitle("Downloads")
             .refreshable { downloads.kick() }
         }

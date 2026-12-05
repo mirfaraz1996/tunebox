@@ -25,7 +25,13 @@ struct ArtistGroup: Identifiable {
 final class LibraryStore: ObservableObject {
     static let shared = LibraryStore()
 
-    @Published private(set) var tracks: [Track] = []
+    @Published private(set) var tracks: [Track] = [] {
+        didSet { rebuildCaches() }
+    }
+    // Derived lists, rebuilt only when tracks change (not on every screen redraw).
+    private(set) var downloaded: [Track] = []
+    private(set) var pending: [Track] = []
+    private var saveTask: Task<Void, Never>?
     @Published private(set) var playlists: [Playlist] = []
 
     let audioDir: URL
@@ -55,6 +61,7 @@ final class LibraryStore: ObservableObject {
             }
         }
         save()
+        rebuildCaches()
     }
 
     // MARK: Queries
@@ -63,12 +70,9 @@ final class LibraryStore: ObservableObject {
 
     func track(_ id: String) -> Track? { tracks.first { $0.id == id } }
 
-    var downloaded: [Track] {
-        tracks.filter { $0.state == .downloaded }.sorted { $0.addedAt > $1.addedAt }
-    }
-
-    var pending: [Track] {
-        tracks.filter { $0.state != .downloaded }.sorted { $0.addedAt < $1.addedAt }
+    private func rebuildCaches() {
+        downloaded = tracks.filter { $0.state == .downloaded }.sorted { $0.addedAt > $1.addedAt }
+        pending = tracks.filter { $0.state != .downloaded }.sorted { $0.addedAt < $1.addedAt }
     }
 
     var nextQueued: Track? { pending.first { $0.state == .queued } }
@@ -247,7 +251,23 @@ final class LibraryStore: ObservableObject {
         playlists = db.playlists
     }
 
+    /// Saves shortly after the last change, off the main thread (many quick changes = one write).
     private func save() {
+        saveTask?.cancel()
+        let db = Database(tracks: tracks, playlists: playlists)
+        let url = dbURL
+        saveTask = Task.detached(priority: .utility) {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            if let data = try? JSONEncoder().encode(db) {
+                try? data.write(to: url, options: .atomic)
+            }
+        }
+    }
+
+    /// Write immediately (called when the app goes to the background).
+    func flush() {
+        saveTask?.cancel()
         let db = Database(tracks: tracks, playlists: playlists)
         if let data = try? JSONEncoder().encode(db) {
             try? data.write(to: dbURL, options: .atomic)

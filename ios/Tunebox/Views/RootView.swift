@@ -105,14 +105,9 @@ struct MiniPlayerInset: ViewModifier {
         .padding(.vertical, 8)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
         .overlay(alignment: .bottom) {
-            GeometryReader { geo in
-                let progress = player.duration > 0 ? min(player.currentTime / player.duration, 1) : 0
-                Capsule()
-                    .fill(themes.theme.accent)
-                    .frame(width: geo.size.width * progress, height: 2)
-            }
-            .frame(height: 2)
-            .padding(.horizontal, 12)
+            MiniProgress(clock: player.clock, color: themes.theme.accent)
+                .frame(height: 2)
+                .padding(.horizontal, 12)
         }
         .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
         .offset(x: dragX)
@@ -136,6 +131,21 @@ struct MiniPlayerInset: ViewModifier {
 
 extension View {
     func withMiniPlayer() -> some View { modifier(MiniPlayerInset()) }
+}
+
+/// Thin progress line; it alone redraws as the song plays.
+struct MiniProgress: View {
+    @ObservedObject var clock: PlaybackClock
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let fraction: Double = clock.duration > 0 ? min(clock.time / clock.duration, 1) : 0
+            Capsule()
+                .fill(color)
+                .frame(width: geo.size.width * CGFloat(fraction), height: 2)
+        }
+    }
 }
 
 /// Shelf title used on Home.
